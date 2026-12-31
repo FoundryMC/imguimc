@@ -217,7 +217,18 @@ public final class ImGuiWindowHandlerSDL3 implements ImGuiWindowHandler {
 
     @Override
     public float getContentScaleForPrimaryMonitor() {
-        float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+        int display = SDL_GetPrimaryDisplay();
+        if (display == 0 && this.data != null && this.data.window != 0L) {
+            display = SDL_GetDisplayForWindow(this.data.window);
+        }
+        if (display == 0) {
+            return 1.0F;
+        }
+
+        float scale = SDL_GetDisplayContentScale(display);
+        if (!Float.isFinite(scale) || scale <= 0.0F) {
+            return 1.0F;
+        }
 
         // Hack because macs and wayland seem to report massive values for some reason
         final String platform = SDL_GetCurrentVideoDriver();

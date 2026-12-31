@@ -128,7 +128,9 @@ public class ImGuiHandler {
             }
             this.rendererImpl.newFrame();
             this.windowImpl.newFrame(ImGuiMCImpl.getMainRenderTarget());
-            ImGui.getStyle().setFontScaleMain((float) Math.max(ImGuiFontManager.getFontScale(), Minecraft.getInstance().getWindow().getGuiScale() / 2.0));
+            final Window window = this.mainWindow != null ? this.mainWindow : Minecraft.getInstance().getWindow();
+            final double guiScale = window != null ? window.getGuiScale() / 2.0 : 1.0;
+            ImGui.getStyle().setFontScaleMain((float) Math.max(ImGuiFontManager.getFontScale(), guiScale));
             ImGui.newFrame();
 
             ImGuiMCPlatform.INSTANCE.drawImGuiPre();

@@ -105,7 +105,13 @@ public final class ImGuiMCImpl {
             return 1.0F;
         }
 
-        return handler.getWindowHandler().getContentScaleForPrimaryMonitor();
+        final ImGuiWindowHandler windowHandler = handler.getWindowHandler();
+        if (windowHandler == null) {
+            return 1.0F;
+        }
+
+        final float scale = windowHandler.getContentScaleForPrimaryMonitor();
+        return Float.isFinite(scale) && scale > 0.0F ? scale : 1.0F;
     }
 
     @Contract("null,_->null")
