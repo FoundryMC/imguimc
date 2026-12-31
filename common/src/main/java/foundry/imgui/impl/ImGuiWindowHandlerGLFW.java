@@ -920,6 +920,9 @@ public class ImGuiWindowHandlerGLFW implements ImGuiWindowHandler {
         boolean updatedMonitors = false;
         for (int n = 0; n < monitors.limit(); n++) {
             final long monitor = monitors.get(n);
+            if (monitor == NULL) {
+                continue;
+            }
 
             final GLFWVidMode vidMode = glfwGetVideoMode(monitor);
             if (vidMode == null) {
@@ -955,7 +958,7 @@ public class ImGuiWindowHandlerGLFW implements ImGuiWindowHandler {
             // Warning: the validity of monitor DPI information on Windows depends on the application DPI awareness settings,
             // which generally needs to be set in the manifest or at runtime.
             final float dpiScale = this.getContentScaleForMonitor(monitor);
-            if (dpiScale == 0.0f) {
+            if (!Float.isFinite(dpiScale) || dpiScale <= 0.0f) {
                 continue; // Some accessibility applications are declaring virtual monitors with a DPI of 0 (#7902)
             }
 
@@ -972,17 +975,56 @@ public class ImGuiWindowHandlerGLFW implements ImGuiWindowHandler {
 
     @Override
     public float getContentScaleForPrimaryMonitor() {
-        float scale = this.getContentScaleForMonitor(glfwGetPrimaryMonitor());
+        final long monitor = this.getPrimaryMonitor();
+        if (monitor == NULL) {
+            return 1.0F;
+        }
+
+        float scale = this.getContentScaleForMonitor(monitor);
+        if (!Float.isFinite(scale) || scale <= 0.0F) {
+            return 1.0F;
+        }
 
         // Hack because macs and wayland seem to report massive values for some reason
-        final int platform = glfwGetPlatform();
-        if (platform == GLFW_PLATFORM_COCOA || platform == GLFW_PLATFORM_WAYLAND) {
-            scale /= 2;
+        if (glfwHasGetPlatform) {
+            final int platform = glfwGetPlatform();
+            if (platform == GLFW_PLATFORM_COCOA || platform == GLFW_PLATFORM_WAYLAND) {
+                scale /= 2;
+            }
         }
         return Math.max(1.0F, scale);
     }
 
-    private float getContentScaleForMonitor(final long monitor) {
+    protected long getPrimaryMonitor() {
+        final long primaryMonitor = glfwGetPrimaryMonitor();
+        if (primaryMonitor != NULL) {
+            return primaryMonitor;
+        }
+
+        if (this.data != null && this.data.window != NULL && this.data.window != -1L) {
+            final long windowMonitor = glfwGetWindowMonitor(this.data.window);
+            if (windowMonitor != NULL) {
+                return windowMonitor;
+            }
+        }
+
+        final PointerBuffer monitors = glfwGetMonitors();
+        if (monitors != null) {
+            for (int n = 0; n < monitors.limit(); n++) {
+                final long monitor = monitors.get(n);
+                if (monitor != NULL) {
+                    return monitor;
+                }
+            }
+        }
+
+        return NULL;
+    }
+
+    protected float getContentScaleForMonitor(final long monitor) {
+        if (monitor == NULL) {
+            return 1.0f;
+        }
         if (IS_APPLE) {
             return 1.0f;
         }
@@ -991,13 +1033,19 @@ public class ImGuiWindowHandlerGLFW implements ImGuiWindowHandler {
         }
         if (glfwHasPerMonitorDpi) {
             try (final MemoryStack stack = MemoryStack.stackPush()) {
-                final FloatBuffer xScale = stack.mallocFloat(1);
-                final FloatBuffer yScale = stack.mallocFloat(1);
+                final FloatBuffer xScale = stack.callocFloat(1);
+                final FloatBuffer yScale = stack.callocFloat(1);
                 glfwGetMonitorContentScale(monitor, xScale, yScale);
-                return Math.max(xScale.get(0), yScale.get(0));
+                return maxValidScale(xScale.get(0), yScale.get(0));
             }
         }
         return 1.0f;
+    }
+
+    private static float maxValidScale(final float xScale, final float yScale) {
+        final float validX = Float.isFinite(xScale) && xScale > 0.0f ? xScale : 0.0f;
+        final float validY = Float.isFinite(yScale) && yScale > 0.0f ? yScale : 0.0f;
+        return Math.max(validX, validY);
     }
 
     private void getWindowSizeAndFramebufferScale(final RenderTarget renderTarget, final long window, final ImVec2 outSize, final ImVec2 outFbScale) {
